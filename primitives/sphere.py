@@ -12,7 +12,17 @@ class Sphere(Primitive):
         radius: float,
         transform: Transform = identity_transform
     ):
-        super().__init__(transform)
+        corners = np.array([
+            [-1, -1, -1],
+            [1, -1, -1],
+            [-1, 1, -1],
+            [-1, -1, 1],
+            [1, 1, -1],
+            [1, -1, 1],
+            [-1, 1, 1],
+            [1, 1, 1]
+        ], dtype=np.float32).T * radius
+        super().__init__(transform, corners)
         self.r = radius
         self.pdf = np.array([1 / (4 * np.pi * self.r ** 2)], dtype=np.float32)
 

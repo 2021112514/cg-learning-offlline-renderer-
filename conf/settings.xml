@@ -1,21 +1,22 @@
 <Settings>
     <Screen>
         <W>640</W>
-        <H>460</H>
+        <H>420</H>
     </Screen>
     <Render>
         <Seed>42</Seed>
-        <SSAASamplingTimes>512</SSAASamplingTimes>
+        <SSAASamplingTimes>400</SSAASamplingTimes>
         <MonteCarloIntegrationSamplingTimes>1</MonteCarloIntegrationSamplingTimes>
         <MinReflectionTime>2</MinReflectionTime>
-        <MaxReflectionTime>4</MaxReflectionTime>
+        <MaxReflectionTime>3</MaxReflectionTime>
         <ReflectionProbably>0.8</ReflectionProbably>
-        <Split>64</Split>
+        <Split>50</Split>
         <DepthLayers>6</DepthLayers>
+        <IntersectionTestMethod>octree</IntersectionTestMethod>
+        <OctreeDepth>5</OctreeDepth>
     </Render>
     <Resources>
-        <Texture>
-            ./scenes/texture/
-        </Texture>
+        <Texture>./scenes/texture/</Texture>
+        <Mesh>./scenes/mesh/</Mesh>
     </Resources>
 </Settings>

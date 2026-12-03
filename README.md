@@ -24,3 +24,5 @@ python -m run --scene '<scene>' --config '<config>'
 ![](./assets/scene17.png)
 ### Cook-Torrance
 ![](./assets/scene18.png)
+### OBJ加载
+![](./assets/scene19_2.png)

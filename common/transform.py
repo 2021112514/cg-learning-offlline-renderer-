@@ -1,5 +1,5 @@
 import math
-from device import np, Array
+from device import np, Array, EPSILON
 from typing import Tuple, Union, Optional
 from parser import tag
 
@@ -26,7 +26,7 @@ def normalize(x: Array) -> Array:
     Args:
         x(Array): [3, N]
     """
-    return x / np.clip(np.sqrt((x ** 2).sum(axis=0, keepdims=True)), a_min=1e-4, a_max=None)
+    return x / np.clip(np.sqrt((x ** 2).sum(axis=0, keepdims=True)), a_min=EPSILON, a_max=None)
 
 
 def normalize_homogeneous(x: Array) -> Array:
@@ -152,7 +152,7 @@ def world_transform(
     世界变换矩阵及其逆矩阵
     Args:
         position(Tuple[float, float, float]): 物体坐标系的原点在世界坐标系下的坐标
-        euler(Tuple[float, float, float]): 物体坐标系相对于世界坐标系的欧拉角**（角度制）**
+        euler(Tuple[float, float, float]): 物体坐标系相对于世界坐标系的欧拉角（**角度制**）
         s(Union[Tuple[float, float, float], float]): 物体自身的缩放
     Returns:
         matrix(Array): 物体坐标系到世界坐标系的变换矩阵
@@ -227,17 +227,22 @@ def build_coordinate_system(z: Array, t: Optional[Array] = None) -> Tuple[Array,
     """
     if t is None:
         t = np.array([[1.], [0.], [0.]], dtype=np.float32)
-        t = np.where(np.abs((t * z).sum(axis=0, keepdims=True)) >= 1.0 - 1e-4,  np.array([[0.], [1.], [0.]], dtype=np.float32), t)
+        t = np.where(np.abs((t * z).sum(axis=0, keepdims=True)) >= 1.0 - EPSILON,  np.array([[0.], [1.], [0.]], dtype=np.float32), t)
         b = normalize(np.cross(z, t, axis=0))
         t = normalize(np.cross(b, z, axis=0))
     else:
         b = np.cross(z, t, axis=0)
-        invalid = (b ** 2).sum(axis=0) < 1e-4
+        invalid = (b ** 2).sum(axis=0) < EPSILON
         if np.any(invalid):
             t[:, invalid] = np.array([[1.], [0.], [0.]], dtype=np.float32)
-            t = np.where(np.abs((t * z).sum(axis=0, keepdims=True)) >= 1.0 - 1e-4,  np.array([[0.], [1.], [0.]], dtype=np.float32), t)
+            t = np.where(np.abs((t * z).sum(axis=0, keepdims=True)) >= 1.0 - EPSILON,  np.array([[0.], [1.], [0.]], dtype=np.float32), t)
             b = normalize(np.cross(z, t, axis=0))
             t = normalize(np.cross(b, z, axis=0))
+        # 当z为着色法线时，可能与切线t不正交
+        not_orthogonal = np.sum(z * t, axis=0) > EPSILON
+        if np.any(not_orthogonal):
+            t[:, not_orthogonal] = normalize(np.cross(b[:, not_orthogonal], z[:, not_orthogonal], axis=0))
+            b[:, not_orthogonal] = normalize(b[:, not_orthogonal])
     inv = np.stack([t, b, z], axis=1).transpose((2, 0, 1))
     matrix = inv.transpose((0, 2, 1))
     return matrix, inv
@@ -261,7 +266,7 @@ def get_refractor_vector(wi: Array, eta_i_div_eta_t: Array) -> Tuple[Array, Arra
     sin_i = sin_i[not_full_refractor]
     sin_t = sin_t[not_full_refractor]
     cos_t = np.sqrt(1 - sin_t ** 2)
-    sin_t_i = -sin_t / np.clip(sin_i, a_min=1e-6, a_max=1.0)
+    sin_t_i = -sin_t / np.clip(sin_i, a_min=EPSILON, a_max=1.0)
     refractor_vector = np.concat(
         [wi[:2, not_full_refractor] * sin_t_i, (cos_t * np.where(cos_i <= 0, np.float32(1), np.float32(-1)))[None, :]],
         axis=0

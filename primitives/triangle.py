@@ -1,7 +1,7 @@
-from device import np, Array
+from device import np, Array, EPSILON
 from typing import List, Tuple
 from .primitive import Primitive
-from common import Transform, identity_transform, sample_triangle
+from common import Transform, identity_transform, sample_triangle, expand1
 from parser import tag
 
 
@@ -10,12 +10,13 @@ class Triangle(Primitive):
     def __init__(
         self,
         vertex: List[Tuple[float, float, float]] | List[Tuple[float, float, float, float, float]],
+        vertex_normal: List[Tuple[float, float, float]] | None = None,
         transform: Transform = identity_transform
     ):
-        super().__init__(transform)
         self.p0 = np.array([vertex[0][:3]], dtype=np.float32).T
         self.p1 = np.array([vertex[1][:3]], dtype=np.float32).T
         self.p2 = np.array([vertex[2][:3]], dtype=np.float32).T
+        super().__init__(transform, np.concat([self.p0, self.p1, self.p2], axis=-1))
         self.uv0 = np.array([vertex[0][3:]], dtype=np.float32).T if len(vertex[0]) == 5 else np.zeros((2, 1), dtype=np.float32)
         self.uv1 = np.array([vertex[1][3:]], dtype=np.float32).T if len(vertex[1]) == 5 else np.zeros((2, 1), dtype=np.float32)
         self.uv2 = np.array([vertex[2][3:]], dtype=np.float32).T if len(vertex[2]) == 5 else np.zeros((2, 1), dtype=np.float32)
@@ -26,9 +27,16 @@ class Triangle(Primitive):
         du1, dv1 = self.uv1 - self.uv0
         du2, dv2 = self.uv2 - self.uv0
         det = du1 * dv2 - du2 * dv1
-        self.tangent = (dv2 * self.e1 - dv1 * self.e2) / np.clip(np.abs(det), a_min=1e-4, a_max=None)
+        self.tangent = (dv2 * self.e1 - dv1 * self.e2) / np.clip(np.abs(det), a_min=EPSILON, a_max=None)
         if det < 0:
             self.tangent = -self.tangent
+        self.nv0 = None
+        self.nv1 = None
+        self.nv2 = None
+        if vertex_normal is not None:
+            self.nv0 = np.array([vertex_normal[0]], dtype=np.float32).T
+            self.nv1 = np.array([vertex_normal[1]], dtype=np.float32).T
+            self.nv2 = np.array([vertex_normal[2]], dtype=np.float32).T
 
     def _intersect(self, direction: Array, source: Array, min_t: Array, max_t: Array) -> Tuple[Array, Array, Array, Array, Array]:
         N = direction.shape[-1]
@@ -36,7 +44,7 @@ class Triangle(Primitive):
         s1 = np.cross(direction, self.e2, axis=0) # [3, N]
         s2 = np.cross(s, self.e1, axis=0) # [3, N]
         det = self.e1.T @ s1 # [1, N]
-        det_neq_0 = np.abs(det) > 1e-8
+        det_neq_0 = np.abs(det) > EPSILON
         k = np.ones((1, N), dtype=np.float32)
         k[:, det_neq_0[0]] = 1 / det[det_neq_0]
         b1 = (k * (s * s1).sum(axis=0))[0] # [N]
@@ -49,6 +57,8 @@ class Triangle(Primitive):
         n = np.broadcast_to(self.n, (3, N))
         n = np.where(in_triangle, n, np.inf)
         uv = (1 - b1 - b2) * self.uv0 + b1 * self.uv1 + b2 * self.uv2
+        if self.nv0 is not None and self.nv1 is not None and self.nv2 is not None:
+            n = (1 - b1 - b2) * self.nv0 + b1 * self.nv1 + b2 * self.nv2
         return t, pos, n, uv, np.broadcast_to(self.tangent, (3, N))
 
     def _intersect_shadow_ray(self, direction: Array, source: Array, min_t: Array, max_t: Array) -> Array:
@@ -57,7 +67,7 @@ class Triangle(Primitive):
         s1 = np.cross(direction, self.e2, axis=0) # [3, N]
         s2 = np.cross(s, self.e1, axis=0) # [3, N]
         det = self.e1.T @ s1 # [1, N]
-        det_neq_0 = np.abs(det) > 1e-8
+        det_neq_0 = np.abs(det) > EPSILON
         k = np.ones((1, N), dtype=np.float32)
         k[:, det_neq_0[0]] = 1 / det[det_neq_0]
         b1 = (k * (s * s1).sum(axis=0))[0] # [N]

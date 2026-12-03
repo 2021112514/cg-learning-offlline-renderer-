@@ -1,5 +1,6 @@
-from dataclasses import dataclass
 import xml.sax
+from dataclasses import dataclass
+from typing import Literal
 from parser import XMLHandler, tag
 
 
@@ -21,12 +22,15 @@ class Render:
     reflection_probably: float = 0.8
     split: int = 1
     depth_layers: int = 4
+    intersection_test_method: Literal['traverse', 'octree'] = 'traverse'
+    octree_depth: int = 10
 
 
 @dataclass
 @tag()
 class Resources:
     texture: str
+    mesh: str
 
 
 @dataclass

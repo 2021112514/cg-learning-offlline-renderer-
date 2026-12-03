@@ -6,6 +6,7 @@ from materials import *
 from ray import Ray, PerspectiveCamera
 from lights import Light
 from materials import Specular, DielectricSpecular
+from utils import AABB
 from parser import tag, XMLHandler
 
 
@@ -21,7 +22,8 @@ class Scene:
         self.scene_objects = scene_objects
         self.lights = lights if lights is not None else []
         from lights import AreaLight
-        for obj in self.scene_objects:
+        for i, obj in enumerate(self.scene_objects):
+            obj.index = i
             if obj.emissive[0] > 0 or obj.emissive[1] > 0 or obj.emissive[2] > 0:
                 self.lights.append(AreaLight(obj))
         self.camera = camera
@@ -34,6 +36,12 @@ class Scene:
         self.object_material_index_map = np.array([material_map[obj.material] for obj in self.scene_objects], dtype=np.int32)
         self.object_is_specular = np.array([material_is_specular[material_map[obj.material]] for obj in self.scene_objects], dtype=bool)
         self.object_is_refractable = np.array([material_is_refractable[material_map[obj.material]] for obj in self.scene_objects], dtype=bool)
+        self.octree = None
+        from run import settings
+        if settings.render.intersection_test_method == 'octree':
+            from utils import Octree
+            self.octree = Octree(self, settings.render.octree_depth)
+
 
     def intersect(self, ray: Ray) -> Tuple[Array, Array, Array, Array, Array, Array]:
         """
@@ -45,6 +53,8 @@ class Scene:
             tangent(Array): [3, N]，切向量
             object_index(Array): [N]，与射线最先相交的`SceneObject`的索引，用于获取交点材质
         """
+        if self.octree is not None:
+            return self.octree.intersect(ray)
         N = ray.direction.shape[-1]
         old_t = np.full(N, np.inf, dtype=np.float32)
         old_pos = np.full((3, N), np.inf, dtype=np.float32)
@@ -64,6 +74,8 @@ class Scene:
         return old_t, old_pos, old_n, old_uv, old_tangent, object_index
 
     def intersect_shadow_ray(self, ray: Ray) -> Array:
+        if self.octree is not None:
+            return self.octree.intersect_shadow_ray(ray)
         N = ray.direction.shape[-1]
         old_t = np.full(N, np.inf, dtype=np.float32)
         for object in self.scene_objects:
@@ -78,3 +90,10 @@ class Scene:
         parser.setContentHandler(handler)
         parser.parse(path)
         return handler.root
+
+    @property
+    def aabb(self) -> AABB:
+        aabb = self.scene_objects[0].aabb
+        for i in range(1, len(self.scene_objects)):
+            aabb = aabb | self.scene_objects[i].aabb
+        return aabb

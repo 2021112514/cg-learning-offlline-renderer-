@@ -2,25 +2,27 @@ from device import np, Array
 from typing import Tuple, Any
 from ray import Ray
 from common import Transform, world_transform, normalize, expand0, expand1
-from parser import tag
+from utils import AABB
 
 
-@tag()
 class Primitive:
     def __init__(
         self,
-        transform: Transform
+        transform: Transform,
+        corners: Array
     ):
+        self.corners = corners
         self.o2w, self.w2o = world_transform(transform.position, transform.rotation, transform.scale)
         self.det_w = transform.scale[0] * transform.scale[1] * transform.scale[2] if isinstance(transform.scale, tuple) else transform.scale ** 3
         self.scene_object: Any = None
+        self.aabb: AABB
 
     def intersect(self, ray: Ray) -> Tuple[Array, Array, Array, Array, Array]:
         """
         Returns:
             t(Array): [N]，交点与摄像机的距离，若无交点则为np.inf
             pos(Array): [3, N]，交点位置，若无交点则为[np.inf, np.inf, np.inf]
-            n(Array): [3, N]，交点法线
+            n(Array): [3, N]，法线
             uv(Array): [2, N]，uv坐标
             tangent(Array): [3, N]，切向量
         """
@@ -111,3 +113,11 @@ class Primitive:
 
     def _sample(self, n: int) -> Tuple[Array, Array, Array]:
         raise NotImplementedError()
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        object.__setattr__(self, name, value)
+        if name in ['o2w', 'w2o']:
+            # AABB的近似求解：取包含图元的凸包，变换到世界坐标系下求近似AABB
+            # （椭球、椭圆）精确的AABB可用Lagrange乘数法求解等式约束最优化问题得到，推导太复杂这里暂不考虑
+            c = (self.o2w @ expand1(self.corners))[:3, :]
+            self.aabb = AABB(np.min(c, axis=-1), np.max(c, axis=-1))

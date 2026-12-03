@@ -1,4 +1,4 @@
-from device import np, Array
+from device import np, Array, EPSILON
 from typing import Tuple
 from .primitive import Primitive
 from common import Transform, identity_transform, sample_disk
@@ -15,13 +15,19 @@ class Disk(Primitive):
         r: float,
         transform: Transform = identity_transform
     ):
-        super().__init__(transform)
+        corners = np.array([
+            [-1, -1, 0],
+            [-1, 1, 0],
+            [1, -1, 0],
+            [1, 1, 0]
+        ], dtype=np.float32).T * r
+        super().__init__(transform, corners)
         self.r = r
         self.pdf = np.array([1 / (np.pi * self.r ** 2)], dtype=np.float32)
 
     def _intersect(self, direction: Array, source: Array, min_t: Array, max_t: Array) -> Tuple[Array, Array, Array, Array, Array]:
         N = direction.shape[-1]
-        d_z_neq_0 = np.abs(direction[2, :]) > 1e-8
+        d_z_neq_0 = np.abs(direction[2, :]) > EPSILON
         t = np.full(N, np.inf, dtype=np.float32)
         t[d_z_neq_0] = -source[2, d_z_neq_0] / direction[2, d_z_neq_0]
         t = np.where((t >= min_t) & (t <= max_t), t, np.inf)
@@ -45,7 +51,7 @@ class Disk(Primitive):
 
     def _intersect_shadow_ray(self, direction: Array, source: Array, min_t: Array, max_t: Array) -> Array:
         N = direction.shape[-1]
-        d_z_neq_0 = np.abs(direction[2, :]) > 1e-8
+        d_z_neq_0 = np.abs(direction[2, :]) > EPSILON
         t = np.full(N, np.inf, dtype=np.float32)
         t[d_z_neq_0] = -source[2, d_z_neq_0] / direction[2, d_z_neq_0]
         t = np.where((t >= min_t) & (t <= max_t), t, np.inf)
